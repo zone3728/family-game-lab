@@ -1,0 +1,24 @@
+/* Family football: private room signaling + direct WebRTC data channel. */
+(()=>{
+'use strict';
+async function rpc(name,args){const token=await FamilyAuth.token(),{url,key}=FamilyAuth.config;const r=await fetch(url+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args),cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(10000):undefined});const d=await r.json().catch(()=>null);if(!r.ok)throw Error(d?.message||'서버 연결 오류');return d}
+function gather(pc){return new Promise((resolve,reject)=>{let timer;const done=()=>{clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',check);resolve()};const check=()=>{if(pc.iceGatheringState==='complete')done()};timer=setTimeout(done,9000);pc.addEventListener('icegatheringstatechange',check);check()})}
+class FootballPeer{
+constructor(callbacks){this.cb=callbacks;this.room=null;this.pc=null;this.channel=null;this.busy=false;this.stopped=false;this.pollTimer=null;this.connected=false;this.answerSent=false;this.offerSent=false;this.remoteSet=false;this.report=null;this.reporting=false;this.created=Date.now();}
+async call(action,data={}){return rpc('football_room',{p_action:action,p_data:{...(this.room?{id:this.room.id}:{}),...data}})}
+async open(action,data){if(!window.RTCPeerConnection)throw Error('이 브라우저는 직접 연결을 지원하지 않습니다.');this.room=await this.call(action,data);if(this.stopped){await this.call('leave').catch(()=>{});return}this.cb.status('방 '+this.room.code+' · 연결 준비');this.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});this.pc.onconnectionstatechange=()=>{if(this.stopped)return;const s=this.pc.connectionState;if(s==='failed'||s==='closed')this.fail('기기 간 연결 실패 · 같은 Wi-Fi에서 다시 시도하세요.');else if(s==='disconnected')this.cb.status('연결 일시 중단');};if(this.room.host){this.attach(this.pc.createDataChannel('football',{ordered:true}));await this.pc.setLocalDescription(await this.pc.createOffer());await gather(this.pc);if(this.stopped)return;await this.call('offer',{sdp:this.pc.localDescription.toJSON()});this.offerSent=true;}else this.pc.ondatachannel=e=>this.attach(e.channel);this.pollTimer=setInterval(()=>this.poll(),1500);await this.poll();}
+attach(ch){this.channel=ch;ch.onopen=()=>{if(this.stopped)return;this.connected=true;this.cb.status('직접 연결 완료 · 방 '+this.room.code);this.cb.open(this.room)};ch.onmessage=e=>{if(this.stopped||typeof e.data!=='string'||e.data.length>40000)return;try{const d=JSON.parse(e.data);if(d&&typeof d==='object')this.cb.message(d)}catch{}};ch.onclose=()=>{if(!this.stopped&&!this.report)this.fail('상대 연결 종료 · 경기 무효')};}
+send(data){if(this.stopped||this.channel?.readyState!=='open'||this.channel.bufferedAmount>128000)return false;try{this.channel.send(JSON.stringify(data));return true}catch{return false}}
+async poll(){if(this.stopped||this.busy||!this.room)return;this.busy=true;try{const r=await this.call('poll');if(this.stopped)return;this.room=r;if(r.closed){if(this.report){this.cb.status(r.confirmed?'양측 결과 확인 · 리그 저장 완료':'경기 결과 미확정 · 리그 미반영');this.cb.confirm(r.confirmed);this.stop(false);}else this.fail('방 종료 · 경기 무효',false);return}
+if(!this.connected&&Date.now()-this.created>65000){this.fail('직접 연결 시간 초과 · 동일 Wi-Fi 권장');return}
+if(r.host&&r.answer&&!this.remoteSet){await this.pc.setRemoteDescription(r.answer);this.remoteSet=true}
+if(!r.host&&r.offer&&!this.answerSent){await this.pc.setRemoteDescription(r.offer);await this.pc.setLocalDescription(await this.pc.createAnswer());await gather(this.pc);if(this.stopped)return;await this.call('answer',{sdp:this.pc.localDescription.toJSON()});this.answerSent=true}
+if(this.report&&!r.reported){const result=await this.call('report',this.report);if(result.closed){this.cb.status(result.confirmed?'양측 결과 확인 · 리그 저장 완료':'경기 결과 불일치 · 리그 미반영');this.cb.confirm(result.confirmed);this.stop(false);return}}
+if(this.report&&Date.now()-this.reportAt>45000){this.cb.status('상대 확인 시간 초과 · 리그 미반영');this.cb.confirm(false);this.stop(true);return}
+}catch(e){if(!this.stopped)this.cb.status('연결 확인 중 · '+e.message)}finally{this.busy=false}}
+finish(a,b){if(this.report)return;this.report={a,b};this.reportAt=Date.now();this.cb.status('양측 결과 확인 중…');this.poll();}
+fail(message,leave=true){if(this.stopped)return;this.cb.status(message);this.cb.fail(message);this.stop(leave)}
+stop(leave=true){if(this.stopped)return;this.stopped=true;clearInterval(this.pollTimer);if(leave&&this.room)this.call('leave').catch(()=>{});try{this.channel?.close();this.pc?.close()}catch{}}
+}
+window.FootballPeer=FootballPeer;window.FootballCloud=Object.freeze({rpc,league:period=>rpc('football_league',{p_period:period})});
+})();
