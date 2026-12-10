@@ -3,6 +3,7 @@
 가족용 웹게임 프로젝트. 광고 및 유료 결제 없음.
 
 ## 게임
+- JEWEL ARENA v0.1: 오리지널 8×8 3매치 퍼즐, 스와이프/터치, 30단계 스테이지, 특수 보석 4종, 연쇄 점수, 무한 모드, 타임 어택 1·3·5분, 오늘의 대결, 힌트 및 자동 셔플. 공통 로그인 확인, 기기 내 진행도/점수 저장. 온라인 점수 및 실시간 대전 미구현.
 - BLOCK ARENA v1.0.0: 클래식, 타임 어택, AI 배틀, 기기 내 및 온라인 랭킹, 게임판·버튼 크기 조절.
 - 가족 공통 로그인: 라운지와 게임에서 같은 탭의 세션 공유. 비밀번호 자체는 브라우저에 저장하지 않음.
 - 승인된 계정만 온라인 랭킹을 이용할 수 있음. 게스트는 기기 내 연습 가능.
@@ -28,5 +29,8 @@ GitHub Settings → Pages → Deploy from a branch → main / (root) → Save.
 - index.html — 게임 라운지
 - shared/auth.js — 공통 인증 세션
 - games/block-arena/index.html — 블록 퍼즐
+- games/jewel-arena/index.html — 보석 퍼즐 화면
+- games/jewel-arena/engine.js — 보석 퍼즐 엔진
+- games/jewel-arena/game.js — 게임 조작·진행·기록
 
 공개 저장소에 실제 이름, 계정 비밀번호, 개인 기록 및 비공개 API 키를 올리지 않습니다.
