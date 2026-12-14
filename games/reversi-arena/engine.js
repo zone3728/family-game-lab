@@ -1,0 +1,13 @@
+/* Reversi: official capture directions, forced passes, end when neither side can move. */
+(function(root){'use strict';
+const D=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]],inside=(x,y)=>x>=0&&x<8&&y>=0&&y<8;
+function start(){const b=Array(64).fill(0);b[27]=b[36]=2;b[28]=b[35]=1;return {b,t:1,pass:0,done:false,last:-1,flipped:[]}}
+function flips(b,i,c){if(!Number.isInteger(i)||i<0||i>63||b[i]||![1,2].includes(c))return [];const x=i%8,y=i>>3,other=3-c,out=[];for(const[dx,dy]of D){let xx=x+dx,yy=y+dy,run=[];while(inside(xx,yy)&&b[yy*8+xx]===other){run.push(yy*8+xx);xx+=dx;yy+=dy}if(run.length&&inside(xx,yy)&&b[yy*8+xx]===c)out.push(...run)}return out}
+function legal(s,c=s.t){const l=[];for(let i=0;i<64;i++){const f=flips(s.b,i,c);if(f.length)l.push({i,f})}return l}
+function apply(s,i){if(s.done)return null;const f=flips(s.b,i,s.t);if(!f.length)return null;const b=s.b.slice();b[i]=s.t;for(const j of f)b[j]=s.t;const n={b,t:3-s.t,pass:0,done:false,last:i,flipped:f};if(!legal(n).length){n.pass=n.t;n.t=s.t;if(!legal(n).length)n.done=true}return n}
+function count(s){return [s.b.filter(v=>v===1).length,s.b.filter(v=>v===2).length]}
+const W=[120,-25,20,5,5,20,-25,120,-25,-45,-5,-5,-5,-5,-45,-25,20,-5,12,3,3,12,-5,20,5,-5,3,3,3,3,-5,5,5,-5,3,3,3,3,-5,5,20,-5,12,3,3,12,-5,20,-25,-45,-5,-5,-5,-5,-45,-25,120,-25,20,5,5,20,-25,120];
+function evaluate(s,c){const [a,b]=count(s),d=c===1?a-b:b-a;if(s.done)return Math.sign(d)*100000+d;let v=0,front=0;for(let i=0;i<64;i++){const p=s.b[i];if(!p)continue;const sign=p===c?1:-1;v+=sign*W[i];if(D.some(([dx,dy])=>inside(i%8+dx,(i>>3)+dy)&&!s.b[((i>>3)+dy)*8+i%8+dx]))front+=sign}const empty=64-a-b;return v+9*(legal(s,c).length-legal(s,3-c).length)-4*front+d*(empty<12?10:0.4)}
+function choose(s,level=3,ms=550){if(s.done)return -1;const l=legal(s);if(!l.length)return -1;const c=s.t,end=Date.now()+ms;let nodes=0;const ordered=(s,l)=>l.sort((a,b)=>W[b.i]-W[a.i]||b.f.length-a.f.length);let best=ordered(s,l)[0].i;if(level===1)return l[Math.floor(Math.random()*Math.min(l.length,4))].i;function search(p,d,a,b){if(++nodes%32===0&&Date.now()>end)throw Error('time');if(!d||p.done)return evaluate(p,c);const max=p.t===c;let v=max?-Infinity:Infinity;for(const m of ordered(p,legal(p))){const q=search(apply(p,m.i),d-1,a,b);v=max?Math.max(v,q):Math.min(v,q);if(max)a=Math.max(a,v);else b=Math.min(b,v);if(a>=b)break}return v}for(let d=1;d<=Math.min(level-1,4);d++){try{let v=-Infinity,pick=best;for(const m of l){const q=search(apply(s,m.i),d-1,v,Infinity);if(q>v){v=q;pick=m.i}}best=pick}catch{break}}return best}
+root.ReversiArena=Object.freeze({start,flips,legal,apply,count,choose});
+})(typeof window==='undefined'?globalThis:window);
